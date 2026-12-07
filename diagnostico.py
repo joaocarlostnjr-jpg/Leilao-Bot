@@ -4,22 +4,43 @@ URL = "https://www.leilaoimovel.com.br/encontre-seu-imovel?s=&tipo=2%2C20&venda=
 
 with sync_playwright() as p:
     nav = p.chromium.launch()
-    ctx = nav.new_context(locale="pt-BR", user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36")
+    ctx = nav.new_context(
+        locale="pt-BR",
+        user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
+    )
     pag = ctx.new_page()
+    vistos = []
 
     def log(r):
-        ct = r.headers.get("content-type", "")
-        if "json" in ct:
-            try:
-                corpo = r.text()[:600]
-            except Exception:
-                corpo = "(sem corpo)"
-            print("JSON", r.status, r.url, "\n", corpo, "\n---")
+        try:
+            tipo = r.request.resource_type
+            if tipo in ("xhr", "fetch") or "json" in r.headers.get("content-type", ""):
+                try:
+                    corpo = r.text()[:500]
+                except Exception:
+                    corpo = "(sem corpo)"
+                vistos.append(f"{r.status} {r.url}\n{corpo}\n---")
+        except Exception:
+            pass
 
     pag.on("response", log)
-    resp = pag.goto(URL, wait_until="networkidle")
-    pag.wait_for_timeout(5000)
-    print("STATUS:", resp.status)
-    print("TITULO:", pag.title())
-    print("TEXTO:", pag.inner_text("body")[:1500])
+
+    try:
+        resp = pag.goto(URL, wait_until="domcontentloaded", timeout=60000)
+        print("STATUS:", resp.status if resp else None)
+    except Exception as e:
+        print("ERRO GOTO:", str(e)[:300])
+
+    pag.wait_for_timeout(8000)
+
+    try:
+        print("TITULO:", pag.title())
+        print("TEXTO:", pag.inner_text("body")[:1500])
+    except Exception as e:
+        print("ERRO LENDO PAGINA:", str(e)[:300])
+
+    print("\nREQUISICOES XHR/JSON:", len(vistos))
+    for v in vistos[:15]:
+        print(v)
+
     nav.close()
